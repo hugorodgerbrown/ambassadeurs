@@ -122,7 +122,10 @@
                         running.
                     {% endblocktranslate %}
                 </p>
-                <a href="{% url 'public:tip_page' %}" class="btn btn--ghost">{% translate "Say thanks" %}</a>
+                <a
+                    href="{% url 'public:tip_page' %}?disclaimer=0"
+                    class="btn btn--ghost"
+                >{% translate "Say thanks" %}</a>
             </div>
         {% endif %}
 

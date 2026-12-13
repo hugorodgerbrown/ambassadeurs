@@ -4570,7 +4570,8 @@ def test_home_links_donations_for_free_tier_registrant() -> None:
     client = Client()
     client.force_login(registration.user)
     response = client.get(reverse("public:home"))
-    assert f'href="{reverse("public:tip_page")}"' in response.content.decode()
+    tip_href = f'href="{reverse("public:tip_page")}?disclaimer=0"'
+    assert tip_href in response.content.decode()
 
 
 def test_home_does_not_link_donations_when_signed_out() -> None:
@@ -4578,4 +4579,4 @@ def test_home_does_not_link_donations_when_signed_out() -> None:
     response = Client().get(reverse("public:home"))
     content = response.content.decode()
     assert "Voluntary donations welcome" in content
-    assert f'href="{reverse("public:tip_page")}"' not in content
+    assert f'href="{reverse("public:tip_page")}' not in content

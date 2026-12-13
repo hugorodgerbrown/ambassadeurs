@@ -1529,7 +1529,8 @@ def test_account_detail_links_tip_page_for_free_tier_registrant() -> None:
     client.force_login(registration.user)
     response = client.get(reverse("accounts:detail"))
     assert response.context["show_tip_link"] is True
-    assert f'href="{reverse("public:tip_page")}"' in response.content.decode()
+    tip_href = f'href="{reverse("public:tip_page")}?disclaimer=0"'
+    assert tip_href in response.content.decode()
 
 
 def test_account_detail_hides_tip_link_for_staff_without_registration() -> None:
@@ -1539,4 +1540,4 @@ def test_account_detail_hides_tip_link_for_staff_without_registration() -> None:
     client.force_login(user)
     response = client.get(reverse("accounts:detail"))
     assert response.context["show_tip_link"] is False
-    assert f'href="{reverse("public:tip_page")}"' not in response.content.decode()
+    assert f'href="{reverse("public:tip_page")}' not in response.content.decode()

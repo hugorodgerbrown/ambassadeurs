@@ -38,7 +38,9 @@ def tip_link_offered(registration: Registration | None) -> bool:
     and the account page for the same audience it admits: free-tier
     registrants, while ``settings.TIPS_ENABLED`` is on. On top of the page's
     own gate it applies the confirmed-match panel's "don't ask twice" rule —
-    once a tip has been paid the link is no longer offered.
+    once a tip has been paid the link is no longer offered. Callers link
+    with ``?disclaimer=0``: nothing refunds a tip at season end, so the
+    page must not promise one.
 
     Args:
         registration: The viewer's registration, or None for anonymous

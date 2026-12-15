@@ -55,6 +55,7 @@ from django_ratelimit.decorators import ratelimit
 from accounts import passkeys
 from accounts.models import Passkey
 from billing.models import Payment
+from billing.services.tips import tip_link_offered
 from core.decorators import login_required_json
 from core.emails import mask_email, normalise_email
 from core.ratelimit import rate_limited_response
@@ -341,6 +342,10 @@ def account_detail(request: HttpRequest) -> HttpResponse:
     ``queue_position`` run again — draws their own glyph in the highlight colour,
     so the ordinal in the status copy has a picture to sit against. A user with
     no registration still gets the pool picture, just without the highlight.
+
+    ``show_tip_link`` shows the "Buy the team a coffee" card linking to
+    ``public:tip_page`` for a free-tier registrant who has not yet tipped
+    (``billing.services.tips.tip_link_offered``).
     """
     user = cast(User, request.user)
     status_context = match_status_context(user)
@@ -366,6 +371,7 @@ def account_detail(request: HttpRequest) -> HttpResponse:
             "passkeys": Passkey.objects.for_user(user),
             "email_verified": email_verified,
             "debug_verify_url": debug_verify_url,
+            "show_tip_link": tip_link_offered(registration),
             "queue": queue_snapshot_context(
                 timezone.now(), registration, status_context["queue_position"]
             ),

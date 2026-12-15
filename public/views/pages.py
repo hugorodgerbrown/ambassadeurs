@@ -20,10 +20,13 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
+from billing.services.tips import tip_link_offered
 from core.observability import capture_event, distinct_id_for
 from matching.selectors import queue_snapshot_context
 from matching.services import is_registration_open
 from public.models import FormDownload
+
+from ._shared import _authenticated_registration
 
 # The legal documents, keyed by URL slug. Validating against this set keeps
 # unknown pages out of the view (404) and out of template lookups.
@@ -38,8 +41,15 @@ def home(request: HttpRequest) -> HttpResponse:
     context is the same ``queue_snapshot_context`` the standalone ``/queue/``
     page renders. The snapshot is gated behind ``SHOW_HOMEPAGE_QUEUE`` (off by
     default) — when disabled the queue query is skipped and the card is omitted.
+
+    ``show_tip_link`` turns the hero's "voluntary donations welcome" footnote
+    into a link to ``public:tip_page`` for a signed-in free-tier registrant
+    (``billing.services.tips.tip_link_offered``); everyone else sees plain text.
     """
-    context: dict[str, object] = {"registration_open": is_registration_open()}
+    context: dict[str, object] = {
+        "registration_open": is_registration_open(),
+        "show_tip_link": tip_link_offered(_authenticated_registration(request)),
+    }
     if settings.SHOW_HOMEPAGE_QUEUE:
         context["queue"] = queue_snapshot_context(timezone.now())
     return render(request, "public/home.html", context)

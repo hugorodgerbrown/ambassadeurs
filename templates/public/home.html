@@ -116,9 +116,18 @@ Palette: accent = alpine red (#cf3127, Ambassador), secondary = brand blue
                 </p>
                 <p class="max-w-md mb-6 text-small text-white/80">
                     <em>
-                        {% blocktranslate trimmed %}
-                            * Voluntary donations welcome
-                        {% endblocktranslate %}</em>
+                        {% if show_tip_link %}
+                            <a href="{% url 'public:tip_page' %}?disclaimer=0" class="underline hover:text-white">
+                                {% blocktranslate trimmed %}
+                                    * Voluntary donations welcome
+                                {% endblocktranslate %}
+                            </a>
+                        {% else %}
+                            {% blocktranslate trimmed %}
+                                * Voluntary donations welcome
+                            {% endblocktranslate %}
+                        {% endif %}
+                    </em>
                 </p>
                 <div class="mb-2 flex flex-wrap gap-3">
                     <a href="{% url 'public:register_role' %}" class="btn btn--primary">

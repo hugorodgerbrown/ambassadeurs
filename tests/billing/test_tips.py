@@ -9,9 +9,14 @@ from typing import Any
 
 import pytest
 import stripe
+from django.test import override_settings
 
 from billing.models import Tip
-from billing.services.tips import create_tip_checkout_session, record_tip_paid
+from billing.services.tips import (
+    create_tip_checkout_session,
+    record_tip_paid,
+    tip_link_offered,
+)
 from tests.billing.factories import TipFactory
 from tests.matching.factories import RegistrationFactory
 
@@ -236,3 +241,39 @@ def test_record_tip_paid_degrades_to_idempotency_on_create_race(
     assert created is False
     assert tip.pk == winner.pk
     assert Tip.objects.filter(stripe_payment_intent_id="pi_race").count() == 1
+
+
+# ---------------------------------------------------------------------------
+# tip_link_offered — who is shown a link to the standalone tip page
+# ---------------------------------------------------------------------------
+
+
+def test_tip_link_offered_for_free_tier_registrant() -> None:
+    """A free-tier registrant who has not tipped is offered the link."""
+    registration = RegistrationFactory.create(fee_chf=0)
+    assert tip_link_offered(registration) is True
+
+
+def test_tip_link_not_offered_without_registration() -> None:
+    """Anonymous visitors and staff (no registration) are never offered it."""
+    assert tip_link_offered(None) is False
+
+
+def test_tip_link_not_offered_to_paid_tier() -> None:
+    """Someone who paid a deposit is never asked for a tip (ADR 0022)."""
+    registration = RegistrationFactory.create(fee_chf=10)
+    assert tip_link_offered(registration) is False
+
+
+def test_tip_link_not_offered_after_a_paid_tip() -> None:
+    """Once a tip has been paid the link is not offered again."""
+    registration = RegistrationFactory.create(fee_chf=0)
+    TipFactory.create(registration=registration, status=Tip.Status.PAID)
+    assert tip_link_offered(registration) is False
+
+
+@override_settings(TIPS_ENABLED=False)
+def test_tip_link_not_offered_when_tips_disabled() -> None:
+    """The TIPS_ENABLED kill switch withdraws the link for everyone."""
+    registration = RegistrationFactory.create(fee_chf=0)
+    assert tip_link_offered(registration) is False

@@ -1515,3 +1515,29 @@ def test_consent_page_round_trip_through_login() -> None:
     response = _sign_in_by_link(client, UserFactory.create(is_staff=True))
 
     assert response["Location"] == consent
+
+
+# ---------------------------------------------------------------------------
+# "Buy the team a coffee" card linking to the standalone tip page
+# ---------------------------------------------------------------------------
+
+
+def test_account_detail_links_tip_page_for_free_tier_registrant() -> None:
+    """A free-tier registrant's account page links to the tip page."""
+    registration = RegistrationFactory.create(fee_chf=0)
+    client = Client()
+    client.force_login(registration.user)
+    response = client.get(reverse("accounts:detail"))
+    assert response.context["show_tip_link"] is True
+    tip_href = f'href="{reverse("public:tip_page")}?disclaimer=0"'
+    assert tip_href in response.content.decode()
+
+
+def test_account_detail_hides_tip_link_for_staff_without_registration() -> None:
+    """A staff account with no registration is not shown the tip card."""
+    user = UserFactory.create(is_staff=True)
+    client = Client()
+    client.force_login(user)
+    response = client.get(reverse("accounts:detail"))
+    assert response.context["show_tip_link"] is False
+    assert f'href="{reverse("public:tip_page")}' not in response.content.decode()

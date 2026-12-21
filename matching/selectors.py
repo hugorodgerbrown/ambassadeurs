@@ -30,11 +30,18 @@
 # their queue and, when they are not waiting, why not. The Registration admin
 # and the MCP queue_position tool both read it, so staff can answer "where am I
 # in the queue?" without impersonating the participant.
+#
+# pipeline_report_context (SKI-182) shapes matching.services.pipeline_counts
+# into the staff pipeline report: the headline figures, a per-stage table, and
+# the geometry of the flow (Sankey) diagram. The layout is computed here, in
+# Python, so the admin template renders plain SVG with no JavaScript and the
+# CSP needs no new source.
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal, TypedDict
+from urllib.parse import urlencode
 
 from django.contrib.auth.models import User
 from django.db.models import Q
@@ -43,7 +50,12 @@ from django.utils.translation import gettext as _
 
 from .models import Match, Registration
 from .pricing_config import matching_opens_at
-from .services import matched_pair_index, queue_position, queue_snapshot
+from .services import (
+    PipelineCounts,
+    matched_pair_index,
+    queue_position,
+    queue_snapshot,
+)
 
 
 class StatusPill(TypedDict):
@@ -643,3 +655,335 @@ def queue_standing(registration: Registration) -> QueueStanding:
         "summary": summary,
         "active_match": active_match,
     }
+
+
+# ---------------------------------------------------------------------------
+# Staff pipeline report (SKI-182)
+# ---------------------------------------------------------------------------
+
+# The flow diagram is drawn in a fixed SVG coordinate space and scaled to the
+# page width by the browser (viewBox), so the layout never needs the client's
+# width. Side margins leave room for the column labels.
+SANKEY_WIDTH = 1000
+SANKEY_HEIGHT = 440
+_NODE_WIDTH = 14
+_NODE_GAP = 14
+_LEFT = 150
+_RIGHT = 210
+_LABEL_LINE = 20
+
+# Stages on the right of the diagram: everyone whose email is confirmed ends
+# in exactly one of these. UNVERIFIED stops in the middle column.
+_OUTCOME_STAGES = [
+    Registration.PipelineStage.WAITING,
+    Registration.PipelineStage.PROPOSED,
+    Registration.PipelineStage.PENDING,
+    Registration.PipelineStage.MATCHED,
+    Registration.PipelineStage.PAUSED,
+    Registration.PipelineStage.WITHDRAWN,
+    Registration.PipelineStage.SUSPENDED,
+]
+
+
+class PipelineKpi(TypedDict):
+    """One headline figure: the number, its name and a line of context."""
+
+    value: int
+    label: str
+    detail: str
+    highlight: bool
+
+
+class PipelineNode(TypedDict):
+    """A bar in the flow diagram, with its label placed beside it."""
+
+    label: str
+    count: int
+    x: float
+    y: float
+    height: float
+    label_x: float
+    label_y: float
+    anchor: Literal["start", "end"]
+    css_class: str
+    href: str
+
+
+class PipelineLink(TypedDict):
+    """A band in the flow diagram: one role's people moving between two bars."""
+
+    path: str
+    count: int
+    css_class: str
+
+
+class PipelineRow(TypedDict):
+    """A row of the per-stage table under the diagram."""
+
+    label: str
+    ambassadors: int
+    referees: int
+    total: int
+    href: str
+
+
+class PipelineReportContext(TypedDict):
+    """Everything templates/admin/matching/registration/pipeline.html reads."""
+
+    kpis: list[PipelineKpi]
+    nodes: list[PipelineNode]
+    links: list[PipelineLink]
+    rows: list[PipelineRow]
+    total: int
+    width: int
+    height: int
+
+
+class _Bar:
+    """Mutable layout state for one node while links are stacked onto it."""
+
+    def __init__(
+        self, label: str, count: int, x: float, y: float, height: float
+    ) -> None:
+        """Place a bar; ``in_y`` / ``out_y`` track where the next band attaches."""
+        self.label = label
+        self.count = count
+        self.x = x
+        self.y = y
+        self.height = height
+        self.in_y = y
+        self.out_y = y
+
+
+def _changelist_href(changelist_url: str, **params: str) -> str:
+    """Return the Registration changelist URL filtered by ``params``."""
+    return f"{changelist_url}?{urlencode(params)}"
+
+
+def _stack(column: list[tuple[str, int]], x: float, scale: float) -> list[_Bar]:
+    """Lay ``(label, count)`` pairs top to bottom at ``x``, ``scale`` px a person."""
+    bars = []
+    y = 0.0
+    for label, count in column:
+        height = count * scale
+        bars.append(_Bar(label, count, x, y, height))
+        y += height + _NODE_GAP
+    return bars
+
+
+def _band(source: _Bar, target: _Bar, count: int, scale: float) -> str:
+    """Return the SVG path of a band of ``count`` people, advancing both ends."""
+    width = count * scale
+    x0, x1 = source.x + _NODE_WIDTH, target.x
+    mid = (x0 + x1) / 2
+    y0, y1 = source.out_y, target.in_y
+    source.out_y += width
+    target.in_y += width
+    return (
+        f"M{x0:.1f} {y0:.1f}C{mid:.1f} {y0:.1f} {mid:.1f} {y1:.1f} {x1:.1f} {y1:.1f}"
+        f"L{x1:.1f} {y1 + width:.1f}C{mid:.1f} {y1 + width:.1f} {mid:.1f} "
+        f"{y0 + width:.1f} {x0:.1f} {y0 + width:.1f}Z"
+    )
+
+
+def _place_labels(bars: list[_Bar]) -> list[float]:
+    """Return a label baseline per bar, pushed down so no two labels overlap."""
+    baselines = []
+    floor = float("-inf")
+    for bar in bars:
+        baseline = max(bar.y + bar.height / 2 + 5, floor + _LABEL_LINE)
+        baselines.append(baseline)
+        floor = baseline
+    return baselines
+
+
+def pipeline_report_context(
+    counts: PipelineCounts, role: str | None, changelist_url: str
+) -> PipelineReportContext:
+    """Shape ``counts`` into the staff pipeline report (SKI-182).
+
+    Pure: no queries, no clock. ``role`` is the ``Registration.Role`` value the
+    page is narrowed to (or ``None`` for both) and is carried into every
+    drill-down link, so a click lands on the same people the bar counts.
+    ``changelist_url`` is the Registration changelist to link to.
+    """
+    stage = Registration.PipelineStage
+    amb = counts.stages[Registration.Role.AMBASSADOR]
+    ref = counts.stages[Registration.Role.REFEREE]
+    both = {value: amb[value] + ref[value] for value in stage.values}
+    total = sum(both.values())
+    role_params = {"role__exact": role} if role else {}
+
+    def stage_href(value: str) -> str:
+        """Changelist link for one stage, keeping the page's role filter."""
+        return _changelist_href(changelist_url, pipeline_stage=value, **role_params)
+
+    def pairs(value: str) -> int:
+        """Pairs in a match stage: one of each role, so the larger side counts."""
+        return max(amb[value], ref[value])
+
+    kpis: list[PipelineKpi] = [
+        {
+            "value": total,
+            "label": _("Registered"),
+            "detail": _("+%(n)d in the last 7 days") % {"n": counts.registered_since},
+            "highlight": False,
+        },
+        {
+            "value": both[stage.WAITING],
+            "label": _("Waiting in queue"),
+            "detail": _("%(a)d ambassadors · %(r)d referees")
+            % {"a": amb[stage.WAITING], "r": ref[stage.WAITING]},
+            "highlight": True,
+        },
+        {
+            "value": pairs(stage.PROPOSED) + pairs(stage.PENDING),
+            "label": _("Live matches"),
+            "detail": _("%(p)d proposed · %(q)d pending")
+            % {"p": pairs(stage.PROPOSED), "q": pairs(stage.PENDING)},
+            "highlight": False,
+        },
+        {
+            "value": pairs(stage.MATCHED),
+            "label": _("Matched pairs"),
+            "detail": _("+%(n)d pairs in the last 7 days")
+            % {"n": counts.matched_pairs_since},
+            "highlight": False,
+        },
+        {
+            "value": both[stage.PAUSED],
+            "label": _("Paused"),
+            "detail": _("declined or did not reply"),
+            "highlight": False,
+        },
+    ]
+
+    rows: list[PipelineRow] = [
+        {
+            "label": str(stage(value).label),
+            "ambassadors": amb[value],
+            "referees": ref[value],
+            "total": both[value],
+            "href": stage_href(value),
+        }
+        for value in stage.values
+    ]
+
+    context: PipelineReportContext = {
+        "kpis": kpis,
+        "nodes": [],
+        "links": [],
+        "rows": rows,
+        "total": total,
+        "width": SANKEY_WIDTH,
+        "height": SANKEY_HEIGHT,
+    }
+    if total == 0:
+        return context
+
+    # Scale so the busiest column (the outcomes, with the most gaps) fits.
+    scale = (SANKEY_HEIGHT - _NODE_GAP * (len(_OUTCOME_STAGES) - 1)) / total
+    x_mid = _LEFT + (SANKEY_WIDTH - _LEFT - _RIGHT) * 0.42
+    x_right = SANKEY_WIDTH - _RIGHT
+
+    by_role = [
+        (Registration.Role.AMBASSADOR, amb, "ambassador", _("Ambassadors")),
+        (Registration.Role.REFEREE, ref, "referee", _("Referees")),
+    ]
+    by_role = [entry for entry in by_role if sum(entry[1].values())]
+    left = _stack(
+        [(label, sum(c.values())) for _r, c, _css, label in by_role], _LEFT, scale
+    )
+    confirmed = total - both[stage.UNVERIFIED]
+    middle = _stack(
+        [
+            (str(stage.UNVERIFIED.label), both[stage.UNVERIFIED]),
+            (str(_("Email confirmed")), confirmed),
+        ],
+        x_mid,
+        scale,
+    )
+    right = _stack(
+        [(str(stage(value).label), both[value]) for value in _OUTCOME_STAGES],
+        x_right,
+        scale,
+    )
+
+    links: list[PipelineLink] = []
+
+    def add_band(source: _Bar, target: _Bar, count: int, css: str) -> None:
+        """Append a band unless it carries nobody."""
+        if count:
+            links.append(
+                {
+                    "path": _band(source, target, count, scale),
+                    "count": count,
+                    "css_class": f"pl-band pl-{css}",
+                }
+            )
+
+    for bar, (_role, role_counts, css, _label) in zip(left, by_role, strict=True):
+        add_band(bar, middle[0], role_counts[stage.UNVERIFIED], css)
+        add_band(
+            bar,
+            middle[1],
+            sum(role_counts.values()) - role_counts[stage.UNVERIFIED],
+            css,
+        )
+    for bar, value in zip(right, _OUTCOME_STAGES, strict=True):
+        for _role, role_counts, css, _label in by_role:
+            add_band(middle[1], bar, role_counts[value], css)
+
+    nodes: list[PipelineNode] = []
+
+    def add_nodes(
+        bars: list[_Bar],
+        side: Literal["start", "end"],
+        classes: list[str],
+        hrefs: list[str],
+    ) -> None:
+        """Append one column's bars with their labels on ``side``."""
+        for bar, baseline, css, href in zip(
+            bars, _place_labels(bars), classes, hrefs, strict=True
+        ):
+            nodes.append(
+                {
+                    "label": bar.label,
+                    "count": bar.count,
+                    "x": round(bar.x, 1),
+                    "y": round(bar.y, 1),
+                    "height": round(max(bar.height, 2.0), 1),
+                    "label_x": round(
+                        bar.x + _NODE_WIDTH + 8 if side == "start" else bar.x - 8, 1
+                    ),
+                    "label_y": round(baseline, 1),
+                    "anchor": side,
+                    "css_class": f"pl-node pl-{css}",
+                    "href": href,
+                }
+            )
+
+    add_nodes(
+        left,
+        "end",
+        [css for _r, _c, css, _l in by_role],
+        [
+            _changelist_href(changelist_url, role__exact=r)
+            for r, _c, _css, _l in by_role
+        ],
+    )
+    add_nodes(
+        middle,
+        "end",
+        ["muted", "neutral"],
+        [stage_href(stage.UNVERIFIED), ""],
+    )
+    add_nodes(
+        right,
+        "start",
+        [f"stage-{value.lower()}" for value in _OUTCOME_STAGES],
+        [stage_href(value) for value in _OUTCOME_STAGES],
+    )
+    context["nodes"] = nodes
+    context["links"] = links
+    return context

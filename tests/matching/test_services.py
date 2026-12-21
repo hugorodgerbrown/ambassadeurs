@@ -23,6 +23,7 @@ from matching.services import (
     is_registration_open,
     matched_pair_index,
     pause_registration,
+    pipeline_counts,
     propose_match,
     queue_position,
     queue_snapshot,
@@ -3420,3 +3421,74 @@ def test_matched_pair_index_ignores_terminal_matches() -> None:
     live = MatchFactory.create()
 
     assert matched_pair_index(live.ambassador_registration) == 0
+
+
+# ---------------------------------------------------------------------------
+# pipeline_counts (SKI-182)
+# ---------------------------------------------------------------------------
+
+_PIPELINE_SINCE = datetime(2026, 9, 1, 0, 0, tzinfo=UTC)
+
+
+@pytest.mark.django_db
+def test_pipeline_counts_zero_fills_every_role_and_stage() -> None:
+    """An empty pool reports a zero for every role and stage."""
+    counts = pipeline_counts(since=_PIPELINE_SINCE)
+    for role in Registration.Role.values:
+        assert counts.stages[role] == dict.fromkeys(
+            Registration.PipelineStage.values, 0
+        )
+    assert counts.registered_since == 0
+    assert counts.matched_pairs_since == 0
+
+
+@pytest.mark.django_db
+def test_pipeline_counts_counts_each_registration_once() -> None:
+    """Every registration lands in exactly one role/stage cell."""
+    RegistrationFactory.create()
+    RegistrationFactory.create(unverified=True)
+    RegistrationFactory.create(referee=True, paused=True)
+    MatchFactory.create(accepted=True)
+    counts = pipeline_counts(since=_PIPELINE_SINCE)
+    amb = counts.stages[Registration.Role.AMBASSADOR]
+    ref = counts.stages[Registration.Role.REFEREE]
+    assert amb[Registration.PipelineStage.WAITING] == 1
+    assert amb[Registration.PipelineStage.UNVERIFIED] == 1
+    assert amb[Registration.PipelineStage.MATCHED] == 1
+    assert ref[Registration.PipelineStage.PAUSED] == 1
+    assert ref[Registration.PipelineStage.MATCHED] == 1
+    assert sum(amb.values()) + sum(ref.values()) == Registration.objects.count()
+
+
+@pytest.mark.django_db
+def test_pipeline_counts_narrows_to_one_role() -> None:
+    """``role`` leaves the other side at zero."""
+    RegistrationFactory.create()
+    RegistrationFactory.create(referee=True)
+    counts = pipeline_counts(since=_PIPELINE_SINCE, role=Registration.Role.REFEREE)
+    assert sum(counts.stages[Registration.Role.AMBASSADOR].values()) == 0
+    assert (
+        counts.stages[Registration.Role.REFEREE][Registration.PipelineStage.WAITING]
+        == 1
+    )
+
+
+@pytest.mark.django_db
+def test_pipeline_counts_recent_activity_respects_cutoff() -> None:
+    """Only registrations and pairs on or after ``since`` count as recent."""
+    old = RegistrationFactory.create()
+    Registration.objects.filter(pk=old.pk).update(
+        created_at=_PIPELINE_SINCE - timedelta(days=1)
+    )
+    RegistrationFactory.create()
+    # The factory's acceptance timestamps fall on 2026-09-02, after the cutoff.
+    MatchFactory.create(accepted=True)
+    stale = MatchFactory.create(accepted=True)
+    Match.objects.filter(pk=stale.pk).update(
+        ambassador_accepted_at=_PIPELINE_SINCE - timedelta(days=2),
+        referee_accepted_at=_PIPELINE_SINCE - timedelta(days=1),
+    )
+    counts = pipeline_counts(since=_PIPELINE_SINCE)
+    # 1 fresh waiting + 4 matched registrations created now; 1 back-dated.
+    assert counts.registered_since == 5
+    assert counts.matched_pairs_since == 1

@@ -12,6 +12,8 @@ implement it. Add a row when a term gains a symbol.
 | Prior-season pass attestation | `Registration.prior_pass` (`PriorPass` TextChoices: `NONE / SEASONAL / ANNUAL / MONT4`) | `matching/models.py` |
 | Queue priority | `Registration.priority` | `matching/models.py` |
 | Queue position | `RegistrationQuerySet.with_queue_position` / `matching.services.queue_position` / `matching.selectors.queue_standing` (staff) | `matching/` |
+| Pipeline stage (where a participant is now: waiting, proposed, matched, paused, …) | `Registration.PipelineStage` / `RegistrationQuerySet.with_pipeline_stage` / `matching.services.pipeline_counts` | `matching/` |
+| Staff pipeline report | `RegistrationAdmin.pipeline_view` / `matching.selectors.pipeline_report_context` | `matching/admin.py`, `matching/selectors.py` |
 | Match | `matching.models.Match` | `matching/models.py` |
 | Match state (proposed → accepted / declined / expired / abandoned) | `matching.models.Match.Status` | `matching/models.py` |
 | Which side of a match a party is on | `matching.models.Match.Side` | `matching/models.py` |

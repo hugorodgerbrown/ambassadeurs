@@ -707,3 +707,74 @@ def test_with_queue_position_ignores_the_queryset_filter() -> None:
     )
 
     assert position == 2
+
+
+# ---------------------------------------------------------------------------
+# RegistrationQuerySet.with_pipeline_stage (SKI-182)
+# ---------------------------------------------------------------------------
+
+
+def _stage_of(registration: Registration) -> str:
+    """Return the annotated pipeline stage of one registration."""
+    return (
+        Registration.objects.with_pipeline_stage()
+        .values_list("pipeline_stage", flat=True)
+        .get(pk=registration.pk)
+    )
+
+
+@pytest.mark.parametrize(
+    ("trait", "expected"),
+    [
+        ("unverified", Registration.PipelineStage.UNVERIFIED),
+        ("paused", Registration.PipelineStage.PAUSED),
+        ("withdrawn", Registration.PipelineStage.WITHDRAWN),
+        ("suspended", Registration.PipelineStage.SUSPENDED),
+    ],
+)
+def test_with_pipeline_stage_maps_non_verified_status(
+    trait: str, expected: str
+) -> None:
+    """A non-VERIFIED registration's stage is its status."""
+    registration = RegistrationFactory.create(**{trait: True})
+    assert _stage_of(registration) == expected
+
+
+def test_with_pipeline_stage_verified_without_match_is_waiting() -> None:
+    """A VERIFIED registration with no match is waiting."""
+    registration = RegistrationFactory.create()
+    assert _stage_of(registration) == Registration.PipelineStage.WAITING
+
+
+@pytest.mark.parametrize(
+    ("trait", "expected"),
+    [
+        ({}, Registration.PipelineStage.PROPOSED),
+        ({"pending": True}, Registration.PipelineStage.PENDING),
+        ({"accepted": True}, Registration.PipelineStage.MATCHED),
+    ],
+)
+def test_with_pipeline_stage_follows_active_match(
+    trait: dict[str, bool], expected: str
+) -> None:
+    """Both sides of an active match take that match's stage."""
+    match = MatchFactory.create(**trait)
+    assert _stage_of(match.ambassador_registration) == expected
+    assert _stage_of(match.referee_registration) == expected
+
+
+@pytest.mark.parametrize("trait", ["declined", "cancelled"])
+def test_with_pipeline_stage_ignores_terminal_match_history(trait: str) -> None:
+    """A VERIFIED registration whose only match is terminal is waiting again."""
+    match = MatchFactory.create(**{trait: True})
+    assert (
+        _stage_of(match.ambassador_registration) == Registration.PipelineStage.WAITING
+    )
+
+
+def test_with_pipeline_stage_keeps_one_row_per_registration() -> None:
+    """Match history does not multiply rows."""
+    registration = RegistrationFactory.create()
+    MatchFactory.create(declined=True, ambassador_registration=registration)
+    MatchFactory.create(ambassador_registration=registration)
+    assert Registration.objects.with_pipeline_stage().count() == 3

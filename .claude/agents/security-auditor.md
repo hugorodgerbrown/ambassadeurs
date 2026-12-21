@@ -67,7 +67,9 @@ test -f package.json && (command -v npm >/dev/null && echo "npm available" || ec
 
 Notes on availability:
 
-- `semgrep` — optional. If present (PATH or dev group), run it; if not,
+- `semgrep` — optional. It is deliberately not in the dev group (it pins
+  vulnerable `mcp` / `wcmatch` versions that fail `tox -e audit`); run it
+  ephemerally with `uvx semgrep` (CI installs it with pip). If that fails,
   record SAST as a coverage gap and continue. There is no `tox -e sast`
   env in this project.
 - `pip-audit` — runs via `tox -e audit` (which exports the uv

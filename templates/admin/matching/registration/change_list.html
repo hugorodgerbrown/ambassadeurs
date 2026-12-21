@@ -1,0 +1,12 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+{% comment %}
+  Registration changelist with a link to the staff pipeline report (SKI-182)
+  ahead of the default object tools.
+{% endcomment %}
+{% block object-tools-items %}
+    <li>
+        <a href="{% url 'admin:matching_registration_pipeline' %}">{% translate "Pipeline report" %}</a>
+    </li>
+    {{ block.super }}
+{% endblock object-tools-items %}

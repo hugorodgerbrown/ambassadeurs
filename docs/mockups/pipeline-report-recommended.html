@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pipeline report layout</title>
+<meta name="claude:search" content="Three mockup options for a staff-only pipeline report in a ski-pass partner-matching app. Shows ambassadors and referees flowing through registration, queue, live match and outcome, as a flow diagram, a mirrored bar chart, and a match lifecycle diagram with a queue of dots. Sample data, brand red and blue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--page:light-dark(#eef2f4,#0b171b);--surf:light-dark(#fff,#13242a);--surf2:light-dark(#f6f9fa,#182d34);
+--ink:light-dark(#0f2329,#e8eff1);--body:light-dark(#44565d,#b9c7cc);--meta:light-dark(#5f7178,#8fa1a7);
+--line:light-dark(rgb(15 35 41/.10),rgb(232 239 241/.12));
+--amb:#cf3127;--ref:#1f6db8;--ambt:light-dark(#f7e2df,#3a1714);--reft:light-dark(#dde8f5,#122a44);
+--ok:light-dark(#1c7d4d,#4cc28a);--okt:light-dark(#dcefe2,#123726);--warn:light-dark(#a8740a,#e0a83a);--warnt:light-dark(#fbf1cf,#3a2c0b);
+--bad:light-dark(#b42318,#f0705f);--badt:light-dark(#fbe9e7,#3c1612);--grey:light-dark(#8a979c,#6f8288)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--body);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;color:var(--ink);line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(24px,2.8vw,32px)}h3{font-size:18px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{max-width:68ch;margin:14px 0 0;font-size:17px}
+.nav{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;background:var(--surf);color:var(--ink);text-decoration:none;font-weight:600;border:1px solid var(--line)}
+.nav a:focus-visible,.seg:focus-visible{outline:3px solid var(--ref);outline-offset:2px}
+.sample{font-size:13px;color:var(--meta);margin-top:10px}
+.opt{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.opthead{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;justify-content:space-between}
+.opthead p{margin:0;max-width:62ch}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--okt);color:var(--ok);margin-left:8px;vertical-align:middle;font-family:"Hanken Grotesk",sans-serif}
+.screen{background:var(--surf);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 40px -24px rgb(15 35 41/.35)}
+.bar{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:center;padding:12px 20px;background:var(--ink);color:var(--page);font-size:14px}
+.bar b{font-family:"Space Grotesk",sans-serif}
+.crumb{padding:12px 20px;border-bottom:1px solid var(--line);font-size:14px;color:var(--meta);display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
+.crumb select{font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surf2);color:var(--ink)}
+.inner{padding:clamp(16px,2.4vw,28px);display:grid;gap:24px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:var(--surf2);border-radius:10px;padding:14px 16px}
+.kpi .n{font:700 clamp(28px,3vw,38px)/1 "Space Grotesk",sans-serif;color:var(--ink)}
+.kpi .l{font-size:14px;margin-top:6px}
+.kpi .d{font-size:13px;color:var(--meta)}
+.kpi.hot{background:var(--ambt)}.kpi.hot .n{color:var(--amb)}
+.scroll{overflow-x:auto}
+.note{font-size:14px;color:var(--meta);margin:0}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+svg text{font-family:"Hanken Grotesk",sans-serif}
+/* mirror */
+.mir{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px 12px;align-items:center}
+.mir .h{font:700 15px "Space Grotesk",sans-serif;color:var(--ink)}
+.mir .h.a{text-align:right;color:var(--amb)}.mir .h.r{color:var(--ref)}
+.mir .lab{text-align:center;font-size:14px;color:var(--ink);font-weight:600;white-space:nowrap}
+.mir .lab small{display:block;font-weight:400;color:var(--meta);font-size:13px}
+.trk{display:flex;align-items:center;gap:8px;height:28px}
+.trk.a{flex-direction:row-reverse}
+.trk i{display:block;height:100%;border-radius:4px;background:var(--c)}
+.trk b{font:700 15px "Space Grotesk",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.sep{grid-column:1/-1;border-top:1px dashed var(--line);margin:2px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.panel{background:var(--surf2);border-radius:12px;padding:18px}
+.big{font:700 clamp(40px,5vw,60px)/1 "Space Grotesk",sans-serif;color:var(--ink)}
+.stk{display:flex;height:40px;border-radius:8px;overflow:hidden;margin:12px 0 10px}
+.stk div{background:var(--c);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;overflow:hidden;white-space:nowrap}
+/* rank */
+.rank{display:grid;gap:14px}
+.rank .row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;align-items:start}
+.rank .who{font-weight:700;color:var(--ink);font-size:15px}
+.rank .who small{display:block;font-weight:400;color:var(--meta);font-size:13px}
+.dots{display:flex;flex-wrap:wrap;gap:4px}
+.dots span{width:11px;height:11px;border-radius:50%;background:var(--c)}
+.dots span.old{box-shadow:0 0 0 2px var(--surf),0 0 0 4px var(--c)}
+.rec{background:var(--ink);color:var(--page)}
+.rec h2{color:var(--page)}
+.rec ol{margin:16px 0 0;padding-left:22px;max-width:72ch}.rec li{margin-bottom:8px}
+@media(max-width:600px){.rank .row{grid-template-columns:minmax(0,1fr)}.mir .lab{white-space:normal}}
+</style>
+</head>
+<body>
+
+<header class="band" style="padding-bottom:20px"><div class="wrap"><h1>Pipeline report</h1><p class="sample">Recommended layout · sample data</p></div></header>
+
+<section class="band" id="flow" style="padding-top:0">
+<div class="wrap opt">
+
+<div class="screen">
+<div class="bar"><b>Ski Parrainage admin</b><span>Reports › Pipeline</span></div>
+<div class="crumb"><span>Snapshot at 21 Dec 2026, 09:00 · season 2026/27</span>
+<label>Role <select id="roleA" aria-label="Role filter"><option value="all">Both roles</option><option value="amb">Ambassadors</option><option value="ref">Referees</option></select></label></div>
+<div class="inner">
+<div class="kpis" id="kpisA"></div>
+<div class="scroll"><svg id="sankey" role="img" aria-label="Flow of registrations into current states" style="width:100%;min-width:620px;height:420px;display:block"></svg></div>
+<div class="key"><span style="--c:var(--amb)">Ambassadors</span><span style="--c:var(--ref)">Referees</span></div>
+<p class="note">Each state is a link: click “Paused · 74” and land on the Registration changelist filtered to status = Paused.</p>
+</div></div>
+</div>
+</section>
+
+
+
+<script>
+{
+const A=[31,164,18,9,142,33,12,3], R=[34,0,18,9,142,41,21,3];
+const S=['Unverified','Waiting in queue','Proposed','Pending (one accepted)','Matched','Paused','Withdrawn','Suspended'];
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* KPIs */
+const kp=[["680","Registered","+38 this week",""],["164","Waiting in queue","all ambassadors","hot"],["27","Live matches","18 proposed · 9 pending",""],["142","Matched pairs","+11 this week",""],["74","Paused","declined or no reply",""]];
+document.getElementById('kpisA').innerHTML=kp.map(k=>`<div class="kpi ${k[3]}"><div class="n">${k[0]}</div><div class="l">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+
+/* Sankey */
+const svg=document.getElementById('sankey'),sel=document.getElementById('roleA');
+function sankey(){
+ const W=svg.clientWidth,H=svg.clientHeight,role=sel.value,ns='http://www.w3.org/2000/svg';
+ const use={amb:role!=='ref',ref:role!=='amb'};
+ const a=A.map(v=>use.amb?v:0),r=R.map(v=>use.ref?v:0);
+ const c0=[['Ambassadors',sum(a),'amb'],['Referees',sum(r),'ref']].filter(n=>n[1]);
+ const ver=[sum(a)-a[0],sum(r)-r[0]];
+ const c1=[['Unverified',a[0]+r[0]],['Verified',ver[0]+ver[1]]];
+ const c2=S.slice(1).map((s,i)=>[s.replace(' (one accepted)',''),a[i+1]+r[i+1],i+1]);
+ const total=sum(a)+sum(r),gap=12,nw=14,L=140,Rm=170;
+ const k=Math.min((H-gap*(c2.length-1)-10)/total,(H-gap-10)/total);
+ const xs=[L,L+(W-L-Rm)*0.42,W-Rm];
+ const lay=(col,x)=>{let y=5;return col.map(n=>{const o={n,x,y,h:n[1]*k,io:y,oo:y};y+=n[1]*k+gap;return o})};
+ const N0=lay(c0,xs[0]),N1=lay(c1,xs[1]),N2=lay(c2,xs[2]);
+ let h='';
+ const link=(s,t,v,col)=>{if(!v)return;const w=v*k,x0=s.x+nw,x1=t.x,m=(x0+x1)/2,y0=s.oo,y1=t.io;s.oo+=w;t.io+=w;
+  h+=`<path d="M${x0} ${y0}C${m} ${y0} ${m} ${y1} ${x1} ${y1}L${x1} ${y1+w}C${m} ${y1+w} ${m} ${y0+w} ${x0} ${y0+w}Z" fill="${col}" opacity=".32"><title>${v}</title></path>`};
+ const amb=css('--amb'),ref=css('--ref');
+ N0.forEach(n=>{const isA=n.n[2]==='amb',v=isA?a:r,c=isA?amb:ref;link(n,N1[0],v[0],c);link(n,N1[1],v.slice(1).reduce((x,y)=>x+y,0),c)});
+ N2.forEach(t=>{const i=t.n[2];link(N1[1],t,a[i],amb);link(N1[1],t,r[i],ref)});
+ const ink=css('--ink'),meta=css('--meta'),bg=css('--surf');
+ const col={Matched:css('--ok'),Paused:css('--warn'),Suspended:css('--bad'),Withdrawn:css('--grey'),Unverified:css('--grey')};
+ const node=(o,side,fill)=>{h+=`<rect x="${o.x}" y="${o.y}" width="${nw}" height="${Math.max(o.h,2)}" rx="3" fill="${fill}"/>`;
+  let ty=Math.max(o.y+o.h/2+5,last[side]+20);last[side]=ty;const tx=side==='l'?o.x-8:o.x+nw+8,an=side==='l'?'end':'start';
+  h+=`<text x="${tx}" y="${ty}" text-anchor="${an}" font-size="14" paint-order="stroke" stroke="${bg}" stroke-width="4"><tspan fill="${ink}" font-weight="700">${o.n[0]}</tspan><tspan fill="${meta}"> ${o.n[1]}</tspan></text>`};
+ const last={l:-99,r:-99};
+ N0.forEach(o=>node(o,'l',o.n[2]==='amb'?amb:ref));last.l=-99;
+ N1.forEach(o=>node(o,'l',col[o.n[0]]||ink));
+ N2.forEach(o=>node(o,'r',col[o.n[0]]||ink));
+ svg.innerHTML=h;
+}
+const ro=new ResizeObserver(sankey);ro.observe(svg);sel.addEventListener('change',sankey);
+
+/* Mirror */
+const mx=Math.max(...A,...R);
+let m=`<div class="h a">Ambassadors · ${sum(A)}</div><div></div><div class="h r">Referees · ${sum(R)}</div>`;
+const sub=['not confirmed email','verified, no match','awaiting both','one side accepted','pair accepted','declined / no reply','left themselves','reported no-show'];
+S.forEach((s,i)=>{ if(i===2||i===5)m+='<div class="sep"></div>';
+ m+=`<div class="trk a" style="--c:var(--amb)"><i style="width:${A[i]/mx*85}%"></i><b>${A[i]}</b></div><div class="lab">${s.replace(' (one accepted)','')}<small>${sub[i]}</small></div><div class="trk" style="--c:var(--ref)"><i style="width:${R[i]/mx*85}%"></i><b>${R[i]}</b></div>`});
+
+
+new MutationObserver(()=>{sankey()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>

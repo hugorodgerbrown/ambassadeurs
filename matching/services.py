@@ -117,6 +117,10 @@
 # VERIFIED total for that role — it reuses RegistrationQuerySet.verified() /
 # .ambassadors() / .referees() / ._without_active_match() rather than
 # re-deriving the "active match" definition.
+#
+# pipeline_counts (SKI-182) is the read-only aggregate behind the staff
+# pipeline report: headcount per role per Registration.PipelineStage, from one
+# GROUP BY over RegistrationQuerySet.with_pipeline_stage().
 
 from __future__ import annotations
 
@@ -127,7 +131,8 @@ from typing import NamedTuple, cast
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
+from django.db.models import Case, Count, IntegerField, Q, QuerySet, Value, When
+from django.db.models.functions import Greatest
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from side_effects.decorators import has_side_effects
@@ -322,6 +327,62 @@ def queue_snapshot() -> QueueSnapshot:
         ambassadors_matched=ambassadors_total - ambassadors_unmatched,
         referees_unmatched=referees_unmatched,
         referees_matched=referees_total - referees_unmatched,
+    )
+
+
+class PipelineCounts(NamedTuple):
+    """Headcount per role per pipeline stage, plus two recent-activity counts.
+
+    ``stages`` maps each ``Registration.Role`` value to a dict of every
+    ``Registration.PipelineStage`` value → headcount (zero-filled, so callers
+    never need a ``.get``). ``registered_since`` counts registrations created at
+    or after the caller's cutoff; ``matched_pairs_since`` counts ACCEPTED
+    matches whose second acceptance fell at or after it.
+    """
+
+    stages: dict[str, dict[str, int]]
+    registered_since: int
+    matched_pairs_since: int
+
+
+def pipeline_counts(since: datetime, role: str | None = None) -> PipelineCounts:
+    """Count where every registration is now, for the staff pipeline report.
+
+    Read-only, SKI-182. Groups ``with_pipeline_stage()`` by role and stage in
+    one query. ``role`` (a ``Registration.Role`` value) narrows the
+    registration counts to one side; ``None`` counts both. ``since`` is the
+    tz-aware start of the "recent" window, passed in by the caller rather than
+    read from the clock here (as ``MatchQuerySet.lapsed`` does), so tests and
+    the view control "now".
+
+    ``matched_pairs_since`` is a pair count and ignores ``role``: a pair always
+    has one of each.
+    """
+    registrations = Registration.objects.all()
+    if role is not None:
+        registrations = registrations.filter(role=role)
+    stages: dict[str, dict[str, int]] = {
+        r: dict.fromkeys(Registration.PipelineStage.values, 0)
+        for r in Registration.Role.values
+    }
+    rows = (
+        registrations.with_pipeline_stage()
+        .order_by()
+        .values("role", "pipeline_stage")
+        .annotate(n=Count("pk"))
+    )
+    for row in rows:
+        stages[row["role"]][row["pipeline_stage"]] = row["n"]
+    matched_pairs_since = (
+        Match.objects.filter(status=Match.Status.ACCEPTED)
+        .annotate(matched_at=Greatest("ambassador_accepted_at", "referee_accepted_at"))
+        .filter(matched_at__gte=since)
+        .count()
+    )
+    return PipelineCounts(
+        stages=stages,
+        registered_since=registrations.filter(created_at__gte=since).count(),
+        matched_pairs_since=matched_pairs_since,
     )
 
 

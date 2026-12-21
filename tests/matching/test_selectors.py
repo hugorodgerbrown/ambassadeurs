@@ -13,11 +13,13 @@ from matching.selectors import (
     build_queue_context,
     instant_match_role,
     match_status_context,
+    pipeline_report_context,
     queue_snapshot_context,
     queue_standing,
     queue_you_for,
     status_pill_for,
 )
+from matching.services import PipelineCounts
 from tests.accounts.factories import UserFactory
 from tests.matching.factories import MatchFactory, RegistrationFactory
 
@@ -674,3 +676,99 @@ def test_queue_standing_explains_an_ineligible_prior_pass() -> None:
     assert standing["position"] is None
     assert standing["waiting"] == 0
     assert "is not eligible for the referee side" in standing["summary"]
+
+
+# ---------------------------------------------------------------------------
+# pipeline_report_context (SKI-182)
+# ---------------------------------------------------------------------------
+
+_STAGE = Registration.PipelineStage
+_CHANGELIST = "/matching/registration/"
+
+
+def _counts(amb: dict[str, int], ref: dict[str, int]) -> PipelineCounts:
+    """Build PipelineCounts from sparse per-role stage counts."""
+    stages = {
+        Registration.Role.AMBASSADOR: dict.fromkeys(_STAGE.values, 0) | amb,
+        Registration.Role.REFEREE: dict.fromkeys(_STAGE.values, 0) | ref,
+    }
+    return PipelineCounts(stages=stages, registered_since=3, matched_pairs_since=2)
+
+
+_SAMPLE = _counts(
+    {_STAGE.UNVERIFIED: 4, _STAGE.WAITING: 10, _STAGE.MATCHED: 6, _STAGE.PAUSED: 2},
+    {_STAGE.UNVERIFIED: 1, _STAGE.MATCHED: 6, _STAGE.WITHDRAWN: 3},
+)
+
+
+def test_pipeline_report_context_empty_pool_has_no_diagram() -> None:
+    """No registrations: figures and table rows are zero, no nodes or links."""
+    report = pipeline_report_context(_counts({}, {}), None, _CHANGELIST)
+    assert report["total"] == 0
+    assert report["nodes"] == []
+    assert report["links"] == []
+    assert [k["value"] for k in report["kpis"]] == [0, 0, 0, 0, 0]
+    assert len(report["rows"]) == len(_STAGE.values)
+
+
+def test_pipeline_report_context_headline_figures() -> None:
+    """The KPI row sums both roles and carries the recent-activity counts."""
+    report = pipeline_report_context(_SAMPLE, None, _CHANGELIST)
+    values = [k["value"] for k in report["kpis"]]
+    assert values == [32, 10, 0, 6, 2]
+    assert "+3" in report["kpis"][0]["detail"]
+    assert "+2" in report["kpis"][3]["detail"]
+
+
+def test_pipeline_report_context_nodes_conserve_headcount() -> None:
+    """Each column's bars add up to everyone it covers; bands match the bars."""
+    report = pipeline_report_context(_SAMPLE, None, _CHANGELIST)
+    by_label = {n["label"]: n["count"] for n in report["nodes"]}
+    assert by_label["Ambassadors"] + by_label["Referees"] == 32
+    assert by_label["Unverified"] + by_label["Email confirmed"] == 32
+    outcome = [
+        _STAGE.WAITING,
+        _STAGE.PROPOSED,
+        _STAGE.PENDING,
+        _STAGE.MATCHED,
+        _STAGE.PAUSED,
+        _STAGE.WITHDRAWN,
+        _STAGE.SUSPENDED,
+    ]
+    assert sum(by_label[str(s.label)] for s in outcome) == by_label["Email confirmed"]
+    # Bands: left→middle carries everyone; middle→right carries the confirmed.
+    assert sum(link["count"] for link in report["links"]) == 32 + 27
+
+
+def test_pipeline_report_context_fits_the_drawing() -> None:
+    """No bar runs past the bottom of the SVG."""
+    report = pipeline_report_context(_SAMPLE, None, _CHANGELIST)
+    for node in report["nodes"]:
+        assert node["y"] + node["height"] <= report["height"] + 2
+
+
+def test_pipeline_report_context_labels_do_not_overlap() -> None:
+    """Labels in one column are at least a line apart."""
+    report = pipeline_report_context(_SAMPLE, None, _CHANGELIST)
+    right = [n["label_y"] for n in report["nodes"] if n["anchor"] == "start"]
+    assert all(b - a >= 20 for a, b in zip(right, right[1:], strict=False))
+
+
+def test_pipeline_report_context_links_keep_the_role_filter() -> None:
+    """Drill-down links carry the stage and, when set, the role."""
+    report = pipeline_report_context(_SAMPLE, Registration.Role.AMBASSADOR, _CHANGELIST)
+    paused = next(r for r in report["rows"] if r["label"] == "Paused")
+    assert paused["href"] == (
+        f"{_CHANGELIST}?pipeline_stage=PAUSED&role__exact=AMBASSADOR"
+    )
+    confirmed = next(n for n in report["nodes"] if n["label"] == "Email confirmed")
+    assert confirmed["href"] == ""
+
+
+def test_pipeline_report_context_one_role_draws_one_source() -> None:
+    """A role with nobody gets no bar on the left."""
+    report = pipeline_report_context(
+        _counts({_STAGE.WAITING: 5}, {}), None, _CHANGELIST
+    )
+    left = [n for n in report["nodes"] if n["x"] == 150]
+    assert [n["label"] for n in left] == ["Ambassadors"]

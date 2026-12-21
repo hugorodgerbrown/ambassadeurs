@@ -1,0 +1,43 @@
+/* Staff pipeline report (SKI-182) — templates/admin/matching/registration/pipeline.html.
+ *
+ * Served as a plain static file (not via Tailwind) because the page lives in
+ * the Django admin, which has its own stylesheet. Uses the admin's colour
+ * variables so it follows the admin's light / dark theme. Role colours match
+ * the public site: red ambassador, blue referee. */
+
+.pl { max-width: 1100px; }
+.pl-head { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.pl-meta { color: var(--body-quiet-color); margin: 0; }
+.pl-filter { display: flex; gap: 8px; align-items: center; }
+.pl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.pl-kpi { background: var(--darkened-bg); border-radius: 8px; padding: 12px 14px; }
+.pl-kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.1; color: var(--body-fg); }
+.pl-kpi-label { margin-top: 4px; color: var(--body-fg); }
+.pl-kpi-detail { font-size: 0.8125rem; color: var(--body-quiet-color); }
+.pl-kpi-hot { background: rgb(207 49 39 / 0.12); }
+.pl-kpi-hot .pl-kpi-value { color: #cf3127; }
+.pl-chart { overflow-x: auto; }
+.pl-chart svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.pl-band { opacity: 0.32; }
+.pl-band:hover { opacity: 0.55; }
+.pl-ambassador { fill: #cf3127; }
+.pl-referee { fill: #1f6db8; }
+.pl-neutral { fill: var(--body-fg); }
+.pl-muted, .pl-stage-withdrawn { fill: #8a979c; }
+.pl-stage-waiting, .pl-stage-proposed, .pl-stage-pending { fill: var(--body-fg); }
+.pl-stage-matched { fill: #1c7d4d; }
+.pl-stage-paused { fill: #a8740a; }
+.pl-stage-suspended { fill: #b42318; }
+.pl-label { font-size: 14px; paint-order: stroke; stroke: var(--body-bg); stroke-width: 4px; }
+.pl-label-name { fill: var(--body-fg); font-weight: 700; }
+.pl-label-count { fill: var(--body-quiet-color); }
+#content-main .pl-chart a:link, #content-main .pl-chart a:visited { text-decoration: none; }
+#content-main .pl-chart a:hover .pl-label-name, #content-main .pl-chart a:focus .pl-label-name { text-decoration: underline; }
+.pl-key { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--body-quiet-color); }
+.pl-key-ambassador::before, .pl-key-referee::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.pl-key-ambassador::before { background: #cf3127; }
+.pl-key-referee::before { background: #1f6db8; }
+.pl-hint { color: var(--body-quiet-color); }
+.pl-table { margin-top: 24px; min-width: 360px; }
+.pl-table td { text-align: right; font-variant-numeric: tabular-nums; }
+.pl-empty { color: var(--body-quiet-color); }

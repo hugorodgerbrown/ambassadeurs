@@ -234,3 +234,104 @@ def test_registration_add_form_has_no_queue_position(client: Client) -> None:
     response = client.get(reverse("admin:matching_registration_add"))
     assert response.status_code == 200
     assert Registration.objects.count() == 0
+
+
+# ---------------------------------------------------------------------------
+# Pipeline report and stage filter (SKI-182)
+# ---------------------------------------------------------------------------
+
+_PIPELINE_URL = "admin:matching_registration_pipeline"
+
+
+def test_pipeline_report_returns_200_with_counts(client: Client) -> None:
+    """Staff see the report, its figures and a drill-down link per stage."""
+    client.force_login(make_staff_user())
+    MatchFactory.create(accepted=True)
+    RegistrationFactory.create(paused=True)
+    response = client.get(reverse(_PIPELINE_URL))
+    assert response.status_code == 200
+    report = response.context["report"]
+    assert report["total"] == 3
+    assert report["nodes"]
+    assert b"pipeline_stage=PAUSED" in response.content
+    assert b'class="pl-chart"' in response.content
+
+
+def test_pipeline_report_empty_pool(client: Client) -> None:
+    """With nobody registered the page says so instead of drawing."""
+    client.force_login(make_staff_user())
+    response = client.get(reverse(_PIPELINE_URL))
+    assert response.status_code == 200
+    assert response.context["report"]["nodes"] == []
+    assert b"No registrations yet." in response.content
+
+
+def test_pipeline_report_role_param_narrows_counts(client: Client) -> None:
+    """``?role=REFEREE`` counts referees only; an unknown role shows both."""
+    client.force_login(make_staff_user())
+    RegistrationFactory.create()
+    RegistrationFactory.create(referee=True)
+    narrowed = client.get(reverse(_PIPELINE_URL), {"role": "REFEREE"})
+    assert narrowed.context["report"]["total"] == 1
+    assert narrowed.context["role"] == "REFEREE"
+    both = client.get(reverse(_PIPELINE_URL), {"role": "nonsense"})
+    assert both.context["report"]["total"] == 2
+
+
+def test_pipeline_report_requires_staff(client: Client) -> None:
+    """A signed-in non-staff user is sent to the admin login."""
+    client.force_login(UserFactory.create())
+    response = client.get(reverse(_PIPELINE_URL))
+    assert response.status_code == 302
+
+
+def test_pipeline_report_forbidden_without_view_permission(client: Client) -> None:
+    """Staff without permission to view registrations get a 403."""
+    client.force_login(UserFactory.create(is_staff=True))
+    response = client.get(reverse(_PIPELINE_URL))
+    assert response.status_code == 403
+
+
+def test_registration_changelist_links_to_pipeline_report(client: Client) -> None:
+    """The changelist's object tools link to the report."""
+    client.force_login(make_staff_user())
+    response = client.get(reverse("admin:matching_registration_changelist"))
+    assert reverse(_PIPELINE_URL).encode() in response.content
+
+
+@pytest.mark.parametrize(
+    ("stage", "expected"),
+    [
+        (Registration.PipelineStage.MATCHED, {"matched_amb", "matched_ref"}),
+        (Registration.PipelineStage.WAITING, {"waiting"}),
+        (Registration.PipelineStage.PAUSED, {"paused"}),
+    ],
+)
+def test_pipeline_stage_filter_narrows_changelist(
+    client: Client, stage: str, expected: set[str]
+) -> None:
+    """The stage filter returns exactly the registrations in that stage."""
+    client.force_login(make_staff_user())
+    match = MatchFactory.create(accepted=True)
+    named = {
+        "matched_amb": match.ambassador_registration,
+        "matched_ref": match.referee_registration,
+        "waiting": RegistrationFactory.create(),
+        "paused": RegistrationFactory.create(paused=True),
+    }
+    response = client.get(
+        reverse("admin:matching_registration_changelist"), {"pipeline_stage": stage}
+    )
+    shown = {r.pk for r in response.context["cl"].result_list}
+    assert shown == {named[key].pk for key in expected}
+
+
+def test_pipeline_stage_filter_ignores_unknown_value(client: Client) -> None:
+    """An unknown stage value leaves the changelist unfiltered."""
+    client.force_login(make_staff_user())
+    RegistrationFactory.create()
+    RegistrationFactory.create(paused=True)
+    response = client.get(
+        reverse("admin:matching_registration_changelist"), {"pipeline_stage": "NOPE"}
+    )
+    assert response.status_code == 200

@@ -167,6 +167,59 @@ class RegistrationQuerySet(BaseQuerySet):
         )
         return annotated
 
+    def with_pipeline_stage(self) -> RegistrationQuerySet:
+        """Annotate each row with ``pipeline_stage``: where the participant is now.
+
+        One ``Registration.PipelineStage`` value per row, for the staff pipeline
+        report (SKI-182). The non-VERIFIED statuses map one-to-one
+        (UNVERIFIED, PAUSED, WITHDRAWN, SUSPENDED). A VERIFIED registration is
+        split by its active match: PROPOSED or PENDING keep their names,
+        ACCEPTED becomes MATCHED, and no active match is WAITING. Terminal
+        match history (DECLINED / EXPIRED / CANCELLED) does not count, the same
+        rule as ``_without_active_match()``.
+
+        The active match's status is read with a correlated subquery, so the
+        outer query stays one row per registration and the annotation can be
+        filtered on (the admin's pipeline-stage list filter does).
+        """
+        stage = Registration.PipelineStage
+        active_status = Match.objects.filter(
+            Q(ambassador_registration=OuterRef("pk"))
+            | Q(referee_registration=OuterRef("pk")),
+            status__in=[
+                Match.Status.PROPOSED,
+                Match.Status.PENDING,
+                Match.Status.ACCEPTED,
+            ],
+        ).values("status")[:1]
+        annotated: RegistrationQuerySet = self.annotate(
+            active_match_status=Subquery(active_status)
+        ).annotate(
+            pipeline_stage=Case(
+                When(
+                    status=Registration.Status.UNVERIFIED, then=Value(stage.UNVERIFIED)
+                ),
+                When(status=Registration.Status.PAUSED, then=Value(stage.PAUSED)),
+                When(status=Registration.Status.WITHDRAWN, then=Value(stage.WITHDRAWN)),
+                When(status=Registration.Status.SUSPENDED, then=Value(stage.SUSPENDED)),
+                When(
+                    active_match_status=Match.Status.PROPOSED,
+                    then=Value(stage.PROPOSED),
+                ),
+                When(
+                    active_match_status=Match.Status.PENDING,
+                    then=Value(stage.PENDING),
+                ),
+                When(
+                    active_match_status=Match.Status.ACCEPTED,
+                    then=Value(stage.MATCHED),
+                ),
+                default=Value(stage.WAITING),
+                output_field=models.CharField(),
+            ),
+        )
+        return annotated
+
 
 class Registration(BaseModel):
     """A participant's enrolment in the current season's pool.
@@ -205,6 +258,23 @@ class Registration(BaseModel):
 
         UNVERIFIED = "UNVERIFIED", _("Unverified")
         VERIFIED = "VERIFIED", _("Verified")
+        PAUSED = "PAUSED", _("Paused")
+        WITHDRAWN = "WITHDRAWN", _("Withdrawn")
+        SUSPENDED = "SUSPENDED", _("Suspended")
+
+    class PipelineStage(models.TextChoices):
+        """Where a participant is now, for the staff pipeline report (SKI-182).
+
+        Derived, never stored: ``RegistrationQuerySet.with_pipeline_stage``
+        computes it from ``status`` plus the status of any active match. Every
+        registration is in exactly one stage. Declared in pipeline order.
+        """
+
+        UNVERIFIED = "UNVERIFIED", _("Unverified")
+        WAITING = "WAITING", _("Waiting in queue")
+        PROPOSED = "PROPOSED", _("Proposed")
+        PENDING = "PENDING", _("Pending")
+        MATCHED = "MATCHED", _("Matched")
         PAUSED = "PAUSED", _("Paused")
         WITHDRAWN = "WITHDRAWN", _("Withdrawn")
         SUSPENDED = "SUSPENDED", _("Suspended")

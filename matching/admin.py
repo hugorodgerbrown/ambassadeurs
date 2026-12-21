@@ -8,6 +8,7 @@ change form, as a sentence that also says why someone is not queuing
 """
 
 import csv
+from datetime import timedelta
 from typing import Any, cast
 
 from django.contrib import admin
@@ -15,13 +16,15 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
+from django.template.response import TemplateResponse
 from django.urls import URLPattern, path, reverse
+from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from core.impersonation import impersonate_handoff_url
 
-from . import selectors
+from . import selectors, services
 from .models import Match, Registration, RegistrationQuerySet
 
 
@@ -72,6 +75,40 @@ def export_cancelled_as_csv(
     return response
 
 
+class PipelineStageListFilter(admin.SimpleListFilter):
+    """Filter registrations by where they are now (SKI-182).
+
+    The stages split VERIFIED by the status of the active match, which
+    ``status`` alone cannot express, so this filters on the
+    ``with_pipeline_stage()`` annotation. The pipeline report links each bar
+    here, so a click lands on exactly the people the bar counts.
+    """
+
+    title = _("pipeline stage")
+    parameter_name = "pipeline_stage"
+
+    def lookups(
+        self, request: HttpRequest, model_admin: admin.ModelAdmin
+    ) -> list[tuple[str, str]]:
+        """Offer every stage, in pipeline order."""
+        return [
+            (value, str(label)) for value, label in Registration.PipelineStage.choices
+        ]
+
+    def queryset(
+        self, request: HttpRequest, queryset: QuerySet[Registration]
+    ) -> QuerySet[Registration]:
+        """Narrow to the chosen stage; leave the queryset alone when none is."""
+        value = self.value()
+        if value not in Registration.PipelineStage.values:
+            return queryset
+        return (
+            cast(RegistrationQuerySet, queryset)
+            .with_pipeline_stage()
+            .filter(pipeline_stage=value)
+        )
+
+
 @admin.register(Registration)
 class RegistrationAdmin(admin.ModelAdmin):
     """Admin for Registration."""
@@ -94,6 +131,7 @@ class RegistrationAdmin(admin.ModelAdmin):
     list_filter = [
         "role",
         "status",
+        PipelineStageListFilter,
         "prior_pass",
         "preferred_location",
         "nationality",
@@ -151,8 +189,13 @@ class RegistrationAdmin(admin.ModelAdmin):
         )
 
     def get_urls(self) -> list[URLPattern]:
-        """Add the "View as" hand-off route ahead of the default admin URLs."""
+        """Add the pipeline report and "View as" routes ahead of the defaults."""
         return [
+            path(
+                "pipeline/",
+                self.admin_site.admin_view(self.pipeline_view),
+                name="matching_registration_pipeline",
+            ),
             path(
                 "<path:object_id>/view-as/",
                 self.admin_site.admin_view(self.view_as_redirect),
@@ -160,6 +203,38 @@ class RegistrationAdmin(admin.ModelAdmin):
             ),
             *super().get_urls(),
         ]
+
+    def pipeline_view(self, request: HttpRequest) -> HttpResponse:
+        """Render the staff pipeline report: where every registration is now.
+
+        Read-only (SKI-182). Open to any staff user who may view registrations.
+        ``?role=AMBASSADOR`` or ``?role=REFEREE`` narrows the page to one side;
+        any other value shows both.
+        """
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        role = request.GET.get("role")
+        if role not in Registration.Role.values:
+            role = None
+        now = timezone.now()
+        counts = services.pipeline_counts(since=now - timedelta(days=7), role=role)
+        report = selectors.pipeline_report_context(
+            counts,
+            role=role,
+            changelist_url=reverse("admin:matching_registration_changelist"),
+        )
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Pipeline report"),
+            "opts": self.model._meta,
+            "report": report,
+            "role": role or "",
+            "role_choices": Registration.Role.choices,
+            "snapshot_at": now,
+        }
+        return TemplateResponse(
+            request, "admin/matching/registration/pipeline.html", context
+        )
 
     def view_as_redirect(self, request: HttpRequest, object_id: str) -> HttpResponse:
         """Hand the superuser to the public site, impersonating this participant.

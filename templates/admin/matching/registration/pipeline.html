@@ -1,0 +1,99 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+{% comment %}
+  Staff pipeline report (SKI-182): headline figures, a flow (Sankey) diagram of
+  every registration into its current stage, and the same counts as a table.
+  The diagram geometry comes from matching.selectors.pipeline_report_context;
+  this template only draws it. No JavaScript, no inline styles (CSP).
+{% endcomment %}
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/admin_pipeline.css' %}">
+{% endblock extrastyle %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{% url 'admin:matching_registration_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; {% translate "Pipeline report" %}
+  </div>
+{% endblock breadcrumbs %}
+{% block content %}
+  <div id="content-main" class="pl">
+    <div class="pl-head">
+      <p class="pl-meta">
+        {% blocktranslate with when=snapshot_at|date:"j M Y, H:i" %}Snapshot at {{ when }}{% endblocktranslate %}
+      </p>
+      <form method="get" class="pl-filter">
+        <label for="pl-role">{% translate "Role" %}</label>
+        <select id="pl-role" name="role">
+          <option value="">{% translate "Both roles" %}</option>
+          {% for value, label in role_choices %}
+            <option value="{{ value }}" {% if value == role %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="button">{% translate "Show" %}</button>
+      </form>
+    </div>
+    <div class="pl-kpis">
+      {% for kpi in report.kpis %}
+        <div class="pl-kpi{% if kpi.highlight %} pl-kpi-hot{% endif %}">
+          <div class="pl-kpi-value">{{ kpi.value }}</div>
+          <div class="pl-kpi-label">{{ kpi.label }}</div>
+          <div class="pl-kpi-detail">{{ kpi.detail }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    {% if report.total %}
+      <div class="pl-chart">
+        <svg viewBox="-4 -24 {{ report.width|add:8 }} {{ report.height|add:48 }}"
+             role="img"
+             aria-label="{% translate 'Flow of registrations into their current stage' %}">
+          {% for link in report.links %}
+            <path class="{{ link.css_class }}" d="{{ link.path }}">
+              <title>{{ link.count }}</title>
+            </path>
+          {% endfor %}
+          {% for node in report.nodes %}
+            {% if node.href %}<a href="{{ node.href }}">{% endif %}
+            <rect class="{{ node.css_class }}" x="{{ node.x }}" y="{{ node.y }}" width="14" height="{{ node.height }}" rx="3" />
+            <text class="pl-label" x="{{ node.label_x }}" y="{{ node.label_y }}" text-anchor="{{ node.anchor }}">
+              <tspan class="pl-label-name">{{ node.label }}</tspan>
+              <tspan class="pl-label-count">{{ node.count }}</tspan>
+            </text>
+            {% if node.href %}</a>{% endif %}
+          {% endfor %}
+        </svg>
+      </div>
+      <p class="pl-key">
+        <span class="pl-key-ambassador">{% translate "Ambassadors" %}</span>
+        <span class="pl-key-referee">{% translate "Referees" %}</span>
+        <span class="pl-hint">{% translate "Click a stage to open those registrations." %}</span>
+      </p>
+    {% else %}
+      <p class="pl-empty">{% translate "No registrations yet." %}</p>
+    {% endif %}
+    <table class="pl-table">
+      <thead>
+        <tr>
+          <th scope="col">{% translate "Stage" %}</th>
+          <th scope="col">{% translate "Ambassadors" %}</th>
+          <th scope="col">{% translate "Referees" %}</th>
+          <th scope="col">{% translate "Total" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.rows %}
+          <tr>
+            <th scope="row">
+              <a href="{{ row.href }}">{{ row.label }}</a>
+            </th>
+            <td>{{ row.ambassadors }}</td>
+            <td>{{ row.referees }}</td>
+            <td>{{ row.total }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock content %}

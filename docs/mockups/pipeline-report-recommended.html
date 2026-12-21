@@ -93,10 +93,7 @@ svg text{font-family:"Hanken Grotesk",sans-serif}
 <div class="kpis" id="kpisA"></div>
 <div class="scroll"><svg id="sankey" role="img" aria-label="Flow of registrations into current states" style="width:100%;min-width:620px;height:420px;display:block"></svg></div>
 <div class="key"><span style="--c:var(--amb)">Ambassadors</span><span style="--c:var(--ref)">Referees</span></div>
-<p class="note">Each state is a link: click “Paused · 74” and land on the Registration changelist filtered to status = Paused.</p><h3 style="margin-top:8px">Matches</h3><div class="scroll"><svg id="sm" viewBox="0 0 960 300" role="img" aria-label="Match lifecycle with counts" style="width:100%;min-width:640px;display:block"></svg></div>
-<h3>Who is waiting</h3>
-<div class="rank" id="rank"></div>
-<p class="note">Median wait: ambassadors 9 days, referees under 1 hour. Next contact windows to lapse: 4 in the next 12 h.</p>
+<p class="note">Each state is a link: click “Paused · 74” and land on the Registration changelist filtered to status = Paused.</p>
 </div></div>
 </div>
 </section>
@@ -105,13 +102,13 @@ svg text{font-family:"Hanken Grotesk",sans-serif}
 
 <script>
 {
-const A=[31,164,18,9,142,33,12,3], R=[22,12,18,9,142,41,21,3];
+const A=[31,164,18,9,142,33,12,3], R=[34,0,18,9,142,41,21,3];
 const S=['Unverified','Waiting in queue','Proposed','Pending (one accepted)','Matched','Paused','Withdrawn','Suspended'];
 const sum=a=>a.reduce((x,y)=>x+y,0);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 /* KPIs */
-const kp=[["680","Registered","+38 this week",""],["176","Waiting in queue","13.7 amb per ref","hot"],["27","Live matches","18 proposed · 9 pending",""],["142","Matched pairs","+11 this week",""],["74","Paused","declined or no reply",""]];
+const kp=[["680","Registered","+38 this week",""],["164","Waiting in queue","all ambassadors","hot"],["27","Live matches","18 proposed · 9 pending",""],["142","Matched pairs","+11 this week",""],["74","Paused","declined or no reply",""]];
 document.getElementById('kpisA').innerHTML=kp.map(k=>`<div class="kpi ${k[3]}"><div class="n">${k[0]}</div><div class="l">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
 
 /* Sankey */
@@ -156,30 +153,7 @@ S.forEach((s,i)=>{ if(i===2||i===5)m+='<div class="sep"></div>';
  m+=`<div class="trk a" style="--c:var(--amb)"><i style="width:${A[i]/mx*85}%"></i><b>${A[i]}</b></div><div class="lab">${s.replace(' (one accepted)','')}<small>${sub[i]}</small></div><div class="trk" style="--c:var(--ref)"><i style="width:${R[i]/mx*85}%"></i><b>${R[i]}</b></div>`});
 
 
-/* State machine */
-const sm=document.getElementById('sm');
-function machine(){
- const ink=css('--ink'),meta=css('--meta'),bg=css('--surf2'),ln=css('--meta');
- const B=[['Proposed',18,40,110,css('--ref'),'live'],['Pending',9,260,110,css('--ref'),'live'],['Accepted',142,480,110,css('--ok'),'matched'],['Cancelled',6,720,110,css('--bad'),'no-show'],['Declined',47,260,225,css('--warn'),'decliner paused'],['Expired',29,480,225,css('--grey'),'non-replier paused']];
- const w=196,hh=64;let h=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${ln}"/></marker></defs>`;
- const ar=(x1,y1,x2,y2,t)=>{h+=`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${ln}" stroke-width="2" fill="none" marker-end="url(#ar)"/>`;if(t)h+=`<text x="${(x1+x2)/2}" y="${(y1+y2)/2-8}" text-anchor="middle" font-size="13" fill="${meta}">${t}</text>`};
- ar(236,142,258,142,'');ar(456,142,478,142,'');ar(676,142,718,142,'report');
- h+=`<path d="M130 176 C130 235 200 235 256 235" stroke="${ln}" stroke-width="2" fill="none" marker-end="url(#ar)"/>`;
- h+=`<path d="M330 176 L330 190" stroke="${ln}" stroke-width="2" fill="none" marker-end="url(#ar)"/>`;
- h+=`<path d="M446 176 C452 200 462 212 476 214" stroke="${ln}" stroke-width="2" fill="none" marker-end="url(#ar)"/>`;
- h+=`<path d="M40 50 L456 50" stroke="${ln}" stroke-width="1.5" stroke-dasharray="4 4"/><text x="248" y="40" text-anchor="middle" font-size="13" fill="${meta}">72 h contact window · first accept → Pending, second → Accepted</text>`;
- B.forEach(b=>{h+=`<rect x="${b[2]}" y="${b[3]-32}" width="${w}" height="${hh}" rx="10" fill="${bg}" stroke="${b[4]}" stroke-width="2"/><rect x="${b[2]}" y="${b[3]-32}" width="8" height="${hh}" rx="4" fill="${b[4]}"/>
-  <text x="${b[2]+22}" y="${b[3]-6}" font-size="14" font-weight="700" fill="${ink}">${b[0]}</text><text x="${b[2]+22}" y="${b[3]+16}" font-size="13" fill="${meta}">${b[5]}</text>
-  <text x="${b[2]+w-12}" y="${b[3]+12}" text-anchor="end" font-size="30" font-weight="700" font-family="Space Grotesk,sans-serif" fill="${ink}">${b[1]}</text>`});
- sm.innerHTML=h;
-}
-machine();
-
-/* Rank */
-const dots=(n,old,c)=>`<div class="dots" style="--c:var(${c})">${Array.from({length:n},(_,i)=>`<span class="${i<old?'old':''}"></span>`).join('')}</div>`;
-document.getElementById('rank').innerHTML=`<div class="row"><div class="who" style="color:var(--amb)">Ambassadors<small>164 waiting · 41 over 14 days</small></div>${dots(164,41,'--amb')}</div><div class="row"><div class="who" style="color:var(--ref)">Referees<small>12 waiting · none over 14 days</small></div>${dots(12,0,'--ref')}</div>`;
-
-new MutationObserver(()=>{sankey();machine()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+new MutationObserver(()=>{sankey()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 }
 </script>
 </body>

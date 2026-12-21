@@ -4557,3 +4557,26 @@ def test_queue_snapshot_page_shows_open_date_before_matching_opens() -> None:
     # not claim an instant match (matching has not begun).
     assert "No ambassadors waiting" in content
     assert "Instant match" not in content
+
+
+# ---------------------------------------------------------------------------
+# Homepage link to the standalone tip page
+# ---------------------------------------------------------------------------
+
+
+def test_home_links_donations_for_free_tier_registrant() -> None:
+    """A signed-in free-tier registrant sees the donations footnote as a link."""
+    registration = RegistrationFactory.create(fee_chf=0)
+    client = Client()
+    client.force_login(registration.user)
+    response = client.get(reverse("public:home"))
+    tip_href = f'href="{reverse("public:tip_page")}?disclaimer=0"'
+    assert tip_href in response.content.decode()
+
+
+def test_home_does_not_link_donations_when_signed_out() -> None:
+    """Signed-out visitors see the footnote as plain text, not a link."""
+    response = Client().get(reverse("public:home"))
+    content = response.content.decode()
+    assert "Voluntary donations welcome" in content
+    assert f'href="{reverse("public:tip_page")}' not in content

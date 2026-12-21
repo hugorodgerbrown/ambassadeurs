@@ -31,6 +31,28 @@ from .payments import _configure_stripe, to_centimes
 logger = logging.getLogger(__name__)
 
 
+def tip_link_offered(registration: Registration | None) -> bool:
+    """Return True when ``registration`` should be shown a link to ``/tip/``.
+
+    The standalone tip page (``public:tip_page``) is linked from the homepage
+    and the account page for the same audience it admits: free-tier
+    registrants, while ``settings.TIPS_ENABLED`` is on. On top of the page's
+    own gate it applies the confirmed-match panel's "don't ask twice" rule —
+    once a tip has been paid the link is no longer offered. Callers link
+    with ``?disclaimer=0``: nothing refunds a tip at season end, so the
+    page must not promise one.
+
+    Args:
+        registration: The viewer's registration, or None for anonymous
+            visitors and staff accounts without one.
+    """
+    if not settings.TIPS_ENABLED or registration is None:
+        return False
+    if not registration.is_free_tier:
+        return False
+    return not Tip.objects.for_registration(registration).paid().exists()
+
+
 def create_tip_checkout_session(
     registration: Registration,
     *,

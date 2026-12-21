@@ -150,7 +150,9 @@ DJANGO_SETTINGS_MODULE=config.settings.production \
 
 ### Phase 3 — Static analysis (Semgrep, optional)
 
-If semgrep is available, run it directly (there is no tox SAST env):
+Semgrep is not in the dev group (it pins old, CVE-flagged `mcp` and
+`wcmatch`, which failed the `tox -e audit` gate), so run it in an isolated
+`uvx` env — there is no tox SAST env:
 
 ```bash
 uvx semgrep --config=p/django --config=p/python --config=p/security-audit \

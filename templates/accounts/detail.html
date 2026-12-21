@@ -109,6 +109,26 @@
         {% endcomment %}
         {% include "accounts/partials/match_status.html" %}
 
+        {% if show_tip_link %}
+            {% comment %}
+                Link to the standalone tip page for free-tier registrants who
+                have not tipped yet (billing.services.tips.tip_link_offered).
+            {% endcomment %}
+            <div class="card mb-6">
+                <h2 class="mb-2 text-lg font-semibold text-ink">{% translate "Buy the team a coffee" %}</h2>
+                <p class="mb-4 text-sm text-meta">
+                    {% blocktranslate trimmed %}
+                        Ski Parrainage is free. If it has helped you, a small voluntary contribution helps keep it
+                        running.
+                    {% endblocktranslate %}
+                </p>
+                <a
+                    href="{% url 'public:tip_page' %}?disclaimer=0"
+                    class="btn btn--ghost"
+                >{% translate "Say thanks" %}</a>
+            </div>
+        {% endif %}
+
         {# Security #}
         <div class="card">
             <h2 class="mb-3 text-lg font-semibold text-ink">{% translate "Security" %}</h2>
